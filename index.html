@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Countdown</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #0c0c0c;
+  --on:       #c8ff00;
+  --on-dim:   rgba(200, 255, 0, 0.08);
+  --on-glow:  rgba(200, 255, 0, 0.25);
+  --off:      rgba(200, 255, 0, 0.07);
+  --muted:    rgba(200, 255, 0, 0.28);
+  --border:   rgba(200, 255, 0, 0.12);
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* scanlines */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 3px,
+    rgba(0,0,0,0.10) 3px,
+    rgba(0,0,0,0.10) 4px
+  );
+  pointer-events: none;
+  z-index: 100;
+}
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 52px;
+}
+
+/* ── Clock display ── */
+.clock {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  position: relative;
+}
+
+.unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.digits {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: clamp(72px, 18vw, 120px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--on);
+  text-shadow:
+    0 0 20px var(--on-glow),
+    0 0 40px rgba(200,255,0,0.1);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s, text-shadow 0.3s;
+}
+
+/* Ghost "88" underneath for consistent width feel */
+.digits-wrap {
+  position: relative;
+}
+.digits-ghost {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: clamp(72px, 18vw, 120px);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--off);
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.unit-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Colon */
+.sep {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: clamp(64px, 16vw, 108px);
+  color: var(--on);
+  line-height: 1;
+  padding: 0 4px;
+  align-self: flex-start;
+  text-shadow: 0 0 16px var(--on-glow);
+  animation: sepBlink 1s step-end infinite;
+  animation-play-state: paused;
+}
+
+@keyframes sepBlink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.1; }
+}
+
+/* ── Done state ── */
+.clock.done .digits {
+  color: rgba(200,255,0,0.4);
+  animation: donePulse 0.6s ease-in-out infinite;
+}
+@keyframes donePulse {
+  0%,100% { opacity: 1; }
+  50%     { opacity: 0.2; }
+}
+
+/* ── Buttons ── */
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.btn {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  padding: 11px 26px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.12s;
+}
+.btn:hover {
+  color: var(--on);
+  border-color: rgba(200,255,0,0.4);
+  background: var(--on-dim);
+}
+.btn:active { transform: scale(0.97); }
+
+.btn.primary {
+  color: var(--on);
+  border-color: rgba(200,255,0,0.5);
+  background: var(--on-dim);
+  box-shadow: 0 0 16px var(--on-dim);
+}
+.btn.primary:hover {
+  box-shadow: 0 0 24px var(--on-glow);
+  border-color: var(--on);
+}
+
+/* ── Edit overlay ── */
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+.overlay.show { opacity: 1; pointer-events: all; }
+
+.overlay-title {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.edit-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.edit-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.edit-ctrl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.e-btn {
+  width: 32px; height: 26px;
+  background: none; border: 1px solid var(--border);
+  color: var(--muted); cursor: pointer; border-radius: 2px;
+  font-family: 'Share Tech Mono', monospace; font-size: 14px;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.1s;
+}
+.e-btn:hover { color: var(--on); border-color: rgba(200,255,0,0.4); background: var(--on-dim); }
+
+.e-val {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 48px;
+  color: var(--on);
+  text-shadow: 0 0 16px var(--on-glow);
+  min-width: 72px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.edit-sep {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 40px;
+  color: var(--muted);
+  margin-top: 18px;
+  line-height: 1;
+}
+
+.overlay-btns {
+  display: flex; gap: 10px;
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="clock" id="clock">
+    <!-- Hours -->
+    <div class="unit">
+      <div class="digits-wrap">
+        <div class="digits-ghost">88</div>
+        <div class="digits" id="dH">00</div>
+      </div>
+      <div class="unit-label">hours</div>
+    </div>
+    <div class="sep" id="sep1">:</div>
+    <!-- Minutes -->
+    <div class="unit">
+      <div class="digits-wrap">
+        <div class="digits-ghost">88</div>
+        <div class="digits" id="dM">05</div>
+      </div>
+      <div class="unit-label">minutes</div>
+    </div>
+    <div class="sep" id="sep2">:</div>
+    <!-- Seconds -->
+    <div class="unit">
+      <div class="digits-wrap">
+        <div class="digits-ghost">88</div>
+        <div class="digits" id="dS">00</div>
+      </div>
+      <div class="unit-label">seconds</div>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button class="btn" onclick="openEdit()">Edit</button>
+    <button class="btn primary" id="startBtn" onclick="toggleStart()">Start</button>
+    <button class="btn" onclick="resetTimer()">Reset</button>
+  </div>
+</div>
+
+<!-- Edit overlay -->
+<div class="overlay" id="overlay">
+  <div class="overlay-title">Set Time</div>
+  <div class="edit-row">
+    <div class="edit-unit">
+      <div class="edit-label">Hours</div>
+      <div class="edit-ctrl">
+        <button class="e-btn" onclick="adj('h',1)">▲</button>
+        <span class="e-val" id="eH">00</span>
+        <button class="e-btn" onclick="adj('h',-1)">▼</button>
+      </div>
+    </div>
+    <div class="edit-sep">:</div>
+    <div class="edit-unit">
+      <div class="edit-label">Minutes</div>
+      <div class="edit-ctrl">
+        <button class="e-btn" onclick="adj('m',1)">▲</button>
+        <span class="e-val" id="eM">05</span>
+        <button class="e-btn" onclick="adj('m',-1)">▼</button>
+      </div>
+    </div>
+    <div class="edit-sep">:</div>
+    <div class="edit-unit">
+      <div class="edit-label">Seconds</div>
+      <div class="edit-ctrl">
+        <button class="e-btn" onclick="adj('s',1)">▲</button>
+        <span class="e-val" id="eS">00</span>
+        <button class="e-btn" onclick="adj('s',-1)">▼</button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay-btns">
+    <button class="btn" onclick="closeEdit(false)">Cancel</button>
+    <button class="btn primary" onclick="closeEdit(true)">Set</button>
+  </div>
+</div>
+
+<script>
+let setTime  = 5 * 60;
+let timeLeft = setTime;
+let running  = false;
+let ticker   = null;
+let editH = 0, editM = 5, editS = 0;
+
+function pad(n){ return String(n).padStart(2,'0'); }
+
+function render(){
+  const h = Math.floor(timeLeft / 3600);
+  const m = Math.floor((timeLeft % 3600) / 60);
+  const s = timeLeft % 60;
+  document.getElementById('dH').textContent = pad(h);
+  document.getElementById('dM').textContent = pad(m);
+  document.getElementById('dS').textContent = pad(s);
+
+  const btn = document.getElementById('startBtn');
+  btn.textContent = running ? 'Pause' : (timeLeft < setTime && timeLeft > 0 ? 'Resume' : 'Start');
+
+  // blink colons when running
+  const state = running ? 'running' : 'paused';
+  document.getElementById('sep1').style.animationPlayState = state;
+  document.getElementById('sep2').style.animationPlayState = state;
+  if(!running){
+    document.getElementById('sep1').style.opacity = '1';
+    document.getElementById('sep2').style.opacity = '1';
+  }
+
+  document.getElementById('clock').classList.toggle('done', timeLeft === 0 && setTime > 0);
+}
+
+function toggleStart(){
+  if(timeLeft === 0) return;
+  if(running){
+    clearInterval(ticker); running = false;
+  } else {
+    running = true;
+    ticker = setInterval(()=>{
+      timeLeft--;
+      render();
+      if(timeLeft <= 0){
+        clearInterval(ticker); running = false;
+        render(); chime();
+      }
+    }, 1000);
+  }
+  render();
+}
+
+function resetTimer(){
+  clearInterval(ticker); running = false;
+  timeLeft = setTime;
+  render();
+}
+
+/* Edit */
+function openEdit(){
+  editH = Math.floor(timeLeft/3600);
+  editM = Math.floor((timeLeft%3600)/60);
+  editS = timeLeft % 60;
+  syncEdit();
+  document.getElementById('overlay').classList.add('show');
+}
+
+function closeEdit(apply){
+  document.getElementById('overlay').classList.remove('show');
+  if(apply){
+    clearInterval(ticker); running = false;
+    setTime  = editH*3600 + editM*60 + editS;
+    timeLeft = setTime;
+    render();
+  }
+}
+
+function adj(unit, delta){
+  if(unit==='h') editH = Math.max(0, Math.min(99, editH+delta));
+  if(unit==='m') editM = (editM+delta+60)%60;
+  if(unit==='s') editS = (editS+delta+60)%60;
+  syncEdit();
+}
+
+function syncEdit(){
+  document.getElementById('eH').textContent = pad(editH);
+  document.getElementById('eM').textContent = pad(editM);
+  document.getElementById('eS').textContent = pad(editS);
+}
+
+document.getElementById('overlay').addEventListener('click', function(e){
+  if(e.target===this) closeEdit(false);
+});
+
+/* Keyboard */
+document.addEventListener('keydown', e=>{
+  if(document.getElementById('overlay').classList.contains('show')){
+    if(e.key==='Enter') closeEdit(true);
+    if(e.key==='Escape') closeEdit(false);
+    return;
+  }
+  if(e.key===' '||e.key==='Enter'){ e.preventDefault(); toggleStart(); }
+  if(e.key==='r'||e.key==='R') resetTimer();
+  if(e.key==='e'||e.key==='E') openEdit();
+});
+
+/* Chime */
+function chime(){
+  try{
+    const ctx=new AudioContext();
+    [[880,0],[1109,0.2],[1318,0.4],[1109,0.6],[1318,0.8]].forEach(([f,t])=>{
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type='sine'; o.frequency.value=f;
+      const st=ctx.currentTime+t;
+      g.gain.setValueAtTime(0.12,st);
+      g.gain.exponentialRampToValueAtTime(0.001,st+0.18);
+      o.start(st); o.stop(st+0.18);
+    });
+  }catch(e){}
+}
+
+render();
+</script>
+</body>
+</html>
